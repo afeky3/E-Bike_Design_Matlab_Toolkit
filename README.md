@@ -27,7 +27,7 @@ matlab.addons.toolbox.installToolbox('EBikeDesignToolkit.mltbx')
 
 ### From source
 ```matlab
-cd('path/to/GP_phase_2')
+cd('path/to/E-Bike_Design_Matlab_Toolkit')
 addpath(pwd)
 ```
 
@@ -87,7 +87,7 @@ ebike.set_api_key('AIzaSy...')
 ## Project Structure
 
 ```
-GP_phase_2/
+E-Bike_Design_Matlab_Toolkit/
 ├── +ebike/              Namespace package (public API)
 │   ├── +internal/       Internal helpers
 │   ├── generate_drive_cycle.m
