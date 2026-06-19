@@ -1,0 +1,28 @@
+# Build artifacts
+slprj/
+src/simulation/slprj/
+
+# API keys and config
+config/.env
+config/
+
+# Planning docs (not for distribution)
+planning/
+
+# Tests (separate from toolbox)
+tests/
+
+# Original source (replaced by +ebike namespace)
+src/
+
+# Build files
+buildfile.m
+buildUtilities/
+
+# Git
+.git/
+.gitignore
+
+# Misc
+FILE_MAP.txt
+*.asv

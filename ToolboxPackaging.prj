@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<deployment-project plugin="plugin.toolbox" plugin-version="1.0">
+  <configuration build-checksum="" file="ToolboxPackaging.prj" location="." name="E-Bike Design Toolkit" target="target.toolbox" target-name="Package Toolbox">
+    <param.appname>E-Bike Design Toolkit</param.appname>
+    <param.authnamewatermark>Abdulrhman Elfeky</param.authnamewatermark>
+    <param.email>s-abdulrhman.elfeky@zewailcity.edu.eg</param.email>
+    <param.company>Zewail City of Science and Technology</param.company>
+    <param.summary>Route-aware e-bike drivetrain simulation and component sizing toolkit</param.summary>
+    <param.description>A comprehensive MATLAB/Simulink toolkit for designing and simulating electric bicycle retrofit kits. Features include route-based drive cycle generation using real map data, Simulink powertrain simulation with full physics models (motor, battery 2RC Thevenin, vehicle dynamics), component sizing optimization, thermal analysis, multi-scenario comparison, and an interactive GUI with map-based route selection.</param.description>
+    <param.screenshot />
+    <param.version>1.0.0</param.version>
+    <param.output>${PROJECT_ROOT}/EBikeDesignToolkit.mltbx</param.output>
+    <param.products.name>
+      <item>MATLAB</item>
+      <item>Simulink</item>
+      <item>Optimization Toolbox</item>
+    </param.products.name>
+    <param.products.id>
+      <item>1</item>
+      <item>2</item>
+      <item>6</item>
+    </param.products.id>
+    <param.products.version>
+      <item />
+      <item />
+      <item />
+    </param.products.version>
+    <param.platforms />
+    <param.guid>ebike-design-toolkit-v1-0-0</param.guid>
+    <param.exclude.filters>
+      .git
+      .gitignore
+      slprj/
+      src/simulation/slprj/
+      config/.env
+      config/
+      planning/
+      tests/
+      src/
+      buildfile.m
+      ToolboxPackaging.prj
+      toolbox.ignore
+      FILE_MAP.txt
+      *.asv
+      *.mltbx
+    </param.exclude.filters>
+    <param.exclude.pcodedmfiles>true</param.exclude.pcodedmfiles>
+    <param.examples>${PROJECT_ROOT}/examples</param.examples>
+    <param.demosxml />
+    <param.apps />
+    <param.registered.apps />
+    <param.docs>${PROJECT_ROOT}/doc</param.docs>
+    <param.getting.started.guide>${PROJECT_ROOT}/doc/GettingStarted.m</param.getting.started.guide>
+    <param.matlabpath.excludes />
+    <param.javaclasspath.excludes />
+    <param.exported.on.package>false</param.exported.on.package>
+    <param.required.addons />
+    <param.matlab.project.id />
+    <param.matlab.project.name />
+    <param.release.start>R2023b</param.release.start>
+    <param.release.end />
+    <param.release.current.only>false</param.release.current.only>
+    <param.compatibl498702702702702>true</param.compatibl498702702702702>
+    <param.installationpath />
+    <param.fixedpath />
+    <fileset.rootdir>
+      <file>${PROJECT_ROOT}</file>
+    </fileset.rootdir>
+    <fileset.rootfiles>
+      <file>${PROJECT_ROOT}/+ebike</file>
+      <file>${PROJECT_ROOT}/models</file>
+      <file>${PROJECT_ROOT}/gui</file>
+      <file>${PROJECT_ROOT}/examples</file>
+      <file>${PROJECT_ROOT}/doc</file>
+      <file>${PROJECT_ROOT}/Contents.m</file>
+      <file>${PROJECT_ROOT}/README.md</file>
+      <file>${PROJECT_ROOT}/LICENSE</file>
+      <file>${PROJECT_ROOT}/main.m</file>
+    </fileset.rootfiles>
+    <fileset.depfun.included />
+    <fileset.depfun.excluded />
+    <fileset.package />
+    <build-deliverables>
+      <file location="${PROJECT_ROOT}" name="EBikeDesignToolkit.mltbx" optional="false" />
+    </build-deliverables>
+    <workflow />
+    <matlab>
+      <root />
+    </matlab>
+    <platform />
+  </configuration>
+</deployment-project>

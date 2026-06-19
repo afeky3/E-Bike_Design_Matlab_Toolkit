@@ -1,0 +1,218 @@
+========================================================
+  E-BIKE RANGE ESTIMATOR — FILE MAP
+  Graduation Project Phase 2 | Zewail City REE
+  Last updated: 2026-06-19
+========================================================
+
+ENTRY POINT
+-----------
+main.m
+    Adds all src/ subfolders to MATLAB path, then launches EBikeApp.
+
+
+PROJECT STRUCTURE
+-----------------
+
+GP_phase_2/
+│
+├── main.m                          Entry point — run this to launch the app
+├── FILE_MAP.txt                    This file
+├── .gitignore                      Ignores config/.env and build artifacts
+│
+├── config/                         API keys and environment loading
+│   ├── .env                        YOUR API keys (git-ignored, do not commit)
+│   ├── .env.example                Safe template — copy to .env and fill in
+│   ├── load_env.m                  Parses .env → MATLAB struct
+│   └── get_api_key.m               Returns Google Maps API key from .env
+│
+├── gui/                            User Interface
+│   ├── EBikeApp.m                  Main MATLAB App Designer window
+│   │                               Sections: Route | Bike & Rider | Battery
+│   │                               | Motor | Run | Results
+│   │                               Opens browser map, polls for confirmed
+│   │                               route, runs simulation, shows results
+│   └── route_selector.html         Dark-themed Google Maps page
+│                                   - Places Autocomplete (search boxes)
+│                                   - Click-to-pin markers
+│                                   - Live route preview (Routes API)
+│                                   - Confirm button → sends coords to MATLAB
+│
+├── src/
+│   │
+│   ├── api/                        External data fetching
+│   │   ├── get_route.m             Google Directions API → polyline + steps
+│   │   │                           Falls back to driving if bicycling N/A
+│   │   ├── decode_polyline.m       Decodes Google encoded polyline → [lat,lon]
+│   │   ├── get_elevation.m         Open-Topo-Data → elevation array (m)
+│   │   │                           Batches 100 pts, 1.1s between batches
+│   │   └── get_weather.m           Open-Meteo → wind, temperature, pressure
+│   │                               Computes air density + battery derate
+│   │
+│   ├── drive_cycle/                Route → physics-based drive cycle
+│   │   ├── generate_drive_cycle.m  Top-level pipeline wrapper
+│   │   │                           Steps: route → decode → elevation →
+│   │   │                           weather → segments → drive cycle
+│   │   ├── compute_segments.m      Haversine distance, slope, heading
+│   │   │                           per GPS segment
+│   │   ├── compute_headwind.m      Projects wind onto travel direction
+│   │   │                           v_hw = wind_speed * cos(wind - heading)
+│   │   ├── build_speed_profile.m   Realistic speed vs distance
+│   │   │                           - Step cruise speed from API durations
+│   │   │                           - Traffic lights every ~450m (urban)
+│   │   │                           - Full stops at sharp turns / U-turns
+│   │   │                           - Slow-downs at normal turns
+│   │   │                           - Smooth ramps between segments
+│   │   └── build_drive_cycle.m     Assembles final 1s-resolution struct
+│   │                               Outputs: time, speed, slope, v_headwind,
+│   │                               distance, weather scalars
+│   │
+│   ├── simulation/                 Simulink powertrain model
+│   │   ├── EBikeModel.slx          Simulink model (3 MATLAB Function blocks)
+│   │   │                           ┌─────────────────────────────────────┐
+│   │   │                           │ From Workspace (speed, slope, hw)   │
+│   │   │                           │        ↓                            │
+│   │   │                           │  VehicleDynamics                    │
+│   │   │                           │  F_aero+F_roll+F_grav+F_iner→P_req  │
+│   │   │                           │        ↓                            │
+│   │   │                           │  Motor                              │
+│   │   │                           │  PAL reduction + eff map + regen    │
+│   │   │                           │        ↓                            │
+│   │   │                           │  Battery                            │
+│   │   │                           │  Thevenin: SoC integrator + V_term  │
+│   │   │                           │        ↓                            │
+│   │   │                           │  Outports → yout Dataset            │
+│   │   │                           └─────────────────────────────────────┘
+│   │   ├── build_model.m           Script to (re)build EBikeModel.slx
+│   │   │                           Run if model is missing or corrupted
+│   │   ├── run_simulation.m        Injects drive cycle + all parameters,
+│   │   │                           runs sim(), extracts SoC/P_motor/P_batt,
+│   │   │                           computes range at SoC=20%
+│   │   ├── motor_eff_lookup.m      500W BLDC hub motor η map
+│   │   │                           interp2 over speed×torque grid
+│   │   └── motor_efficiency.m      Same map (standalone version for testing)
+│   │
+│   └── utils/                      Shared helpers (reserved for future use)
+│
+├── tests/                          Smoke tests (no API key needed for dc tests)
+│   ├── test_api.m                  Tests: decode_polyline, get_elevation,
+│   │                               get_weather, get_route
+│   └── test_drive_cycle.m          Tests: compute_segments, compute_headwind,
+│                                   build_speed_profile, build_drive_cycle
+│
+└── planning/                       Design documents
+    ├── drive_cycle_generator.md    Full pipeline design with pseudocode
+    └── drive_cycle_generator.pdf   PDF export
+
+
+DATA FLOW
+---------
+
+User fills specs in EBikeApp
+        │
+        ▼
+openMap() → browser opens route_selector.html
+        │    User searches with Places Autocomplete
+        │    Clicks Confirm Route
+        │    JSON written to C:\Temp\ebike_gui\route_result.json
+        │
+        ▼ (poll timer detects file)
+OriginStr, DestStr set in app
+        │
+        ▼ (user clicks Run)
+generate_drive_cycle(origin, dest, inputs)
+    ├── get_route()         → polyline_encoded, steps[]
+    ├── decode_polyline()   → coords [N×2]
+    ├── get_elevation()     → elevation [N×1] m
+    ├── get_weather()       → wind, temp, rho, batt_derate
+    ├── compute_segments()  → seg_dist, seg_slope, seg_heading
+    ├── build_speed_profile() → speed vs distance
+    └── build_drive_cycle() → dc struct {time,speed,slope,v_headwind,...}
+        │
+        ▼
+run_simulation(dc, inputs)
+    ├── Injects params into MATLAB Function block scripts
+    ├── Packages drive cycle as simin_speed/slope/headwind timeseries
+    ├── sim(SimulationInput) → simout.yout Dataset
+    └── returns results {SoC, P_motor, P_batt, range_km, E_used_Wh}
+        │
+        ▼
+EBikeApp displays:
+    Range (km) | SoC curve | Est. time | Energy (Wh) | Motor efficiency
+
+
+PARAMETERS EXPOSED IN GUI
+--------------------------
+
+Bike & Rider:
+    bike_mass_kg       (default 18 kg)
+    rider_mass_kg      (default 75 kg)
+    max_speed_kmh      (default 25 km/h)
+    wheel_radius_m     (default 0.34 m)
+    Cd                 (default 1.0)
+    frontal_area_m2    (default 0.5 m²)
+    Cr                 (default 0.005)
+
+Battery:
+    batt_capacity_Ah   (default 36 Ah)
+    batt_voltage_V     (default 36 V)
+    batt_R_int         (default 0.1 Ω)
+    batt_chemistry     Li-ion NMC | LiFePO4 | Lead-acid
+
+Motor:
+    motor_power_W      (default 500 W)
+    motor_voltage_V    (default 36 V)
+    motor_max_torque   (default 40 Nm)
+    motor_peak_eff     (default 88 %)
+    pedal_assist_level 0=Off | 1=Low | 2=Medium | 3=High
+    regen_enabled      On | Off
+    regen_efficiency   (default 65 %)
+
+
+EXTERNAL APIs USED
+------------------
+
+Google APIs (require key in config/.env):
+    Directions API       — cycling/driving route + maneuver steps
+    Maps JavaScript API  — map tiles in browser
+    Places API (New)     — address autocomplete
+    Routes API           — route preview polyline in browser
+
+Free APIs (no key needed):
+    Open-Topo-Data       https://api.opentopodata.org/v1/mapzen
+                         Elevation data, batch 100 pts, 1 req/sec
+    Open-Meteo           https://api.open-meteo.com/v1/forecast
+                         Wind speed/direction, temperature, pressure
+
+
+HOW TO RUN
+----------
+
+1. Add your Google Maps API key to config/.env:
+       GOOGLE_MAPS_API_KEY=AIzaSy...
+
+2. In MATLAB:
+       cd('d:\zewail study\Graduation Project\GP_phase_2')
+       main
+
+3. Click "Open Map to Select Route" in the app window
+
+4. In the browser: search start/end, click Confirm Route
+
+5. Fill in specs, click "Generate Drive Cycle & Estimate Range"
+
+
+HOW TO RUN TESTS
+----------------
+
+   run('tests/test_drive_cycle.m')   % no API key needed
+   run('tests/test_api.m')           % requires API key in .env
+
+
+HOW TO REBUILD THE SIMULINK MODEL
+----------------------------------
+
+If EBikeModel.slx is missing or corrupted:
+   cd('d:\zewail study\Graduation Project\GP_phase_2\src\simulation')
+   build_model
+
+========================================================

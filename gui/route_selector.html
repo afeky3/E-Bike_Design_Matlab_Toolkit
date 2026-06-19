@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E-Bike Route Selector</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; font-family: Arial, sans-serif; overflow: hidden; }
+
+  #top-bar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+    background: #fff;
+    padding: 8px 10px;
+    display: flex; gap: 8px; align-items: center;
+    border-bottom: 1px solid #ddd;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+  }
+
+  .search-wrap {
+    flex: 1; display: flex; align-items: center; gap: 6px;
+    border: 1px solid #ccc; border-radius: 4px;
+    padding: 0 8px; background: #fff;
+  }
+  .search-wrap:focus-within { border-color: #0072BD; box-shadow: 0 0 0 2px rgba(0,114,189,0.2); }
+
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .dot.start { background: #2ca02c; }
+  .dot.end   { background: #d62728; }
+
+  gmp-place-autocomplete {
+    flex: 1;
+    --gmp-input-background: transparent;
+    --gmp-input-border: none;
+    --gmp-input-font-size: 13px;
+    --gmp-input-padding: 7px 0;
+    width: 100%;
+  }
+
+  #confirm-btn {
+    padding: 8px 16px;
+    background: #0072BD; color: #fff;
+    border: none; border-radius: 4px;
+    font-weight: bold; font-size: 13px;
+    cursor: pointer; white-space: nowrap;
+    display: none;
+  }
+  #confirm-btn:hover { background: #005fa3; }
+  #confirm-btn.done  { background: #2ca02c; pointer-events: none; }
+
+  #map { position: absolute; top: 54px; bottom: 28px; left: 0; right: 0; }
+
+  #status-bar {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 28px;
+    background: #f8f8f8; border-top: 1px solid #ddd;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; font-size: 12px; color: #555;
+  }
+  #route-info { color: #0072BD; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+  <div class="search-wrap">
+    <span class="dot start"></span>
+    <gmp-place-autocomplete id="ac-start" placeholder="Start location..."></gmp-place-autocomplete>
+  </div>
+  <div class="search-wrap">
+    <span class="dot end"></span>
+    <gmp-place-autocomplete id="ac-end" placeholder="End location..."></gmp-place-autocomplete>
+  </div>
+  <button id="confirm-btn" onclick="confirmRoute()">Confirm Route ✓</button>
+</div>
+
+<div id="map"></div>
+
+<div id="status-bar">
+  <span id="mode-tip">Click map to place Start point</span>
+  <span id="route-info"></span>
+</div>
+
+<script>
+var map, startMarker, endMarker, routePolyline;
+var startCoord = null, endCoord = null;
+var clickMode  = 'start';
+var API_KEY    = 'YOUR_KEY_HERE';
+
+function initMap() {
+  map = new google.maps.Map(document.getElementById('map'), {
+    center: { lat: 29.9367, lng: 30.9268 },
+    zoom: 11,
+    disableDefaultUI: false,
+    mapTypeControl: false,
+    streetViewControl: false,
+    fullscreenControl: false
+  });
+
+  // Places Autocomplete (legacy — works for all customers)
+  var bounds = new google.maps.LatLngBounds(
+    new google.maps.LatLng(22, 25),
+    new google.maps.LatLng(32, 37)
+  );
+
+  // Try new PlaceAutocompleteElement first, fall back to legacy
+  var acStart = document.getElementById('ac-start');
+  var acEnd   = document.getElementById('ac-end');
+
+  acStart.addEventListener('gmp-select', async function(e) {
+    var place = e.placePrediction.toPlace();
+    await place.fetchFields({ fields: ['location','formattedAddress','displayName'] });
+    placePin('start', place.location.lat(), place.location.lng(),
+             place.formattedAddress || place.displayName);
+  });
+
+  acEnd.addEventListener('gmp-select', async function(e) {
+    var place = e.placePrediction.toPlace();
+    await place.fetchFields({ fields: ['location','formattedAddress','displayName'] });
+    placePin('end', place.location.lat(), place.location.lng(),
+             place.formattedAddress || place.displayName);
+  });
+
+  // Click-to-pin
+  map.addListener('click', function(e) {
+    var lat = e.latLng.lat(), lng = e.latLng.lng();
+    var label = lat.toFixed(6) + ',' + lng.toFixed(6);
+    if (clickMode === 'start') {
+      placePin('start', lat, lng, label);
+    } else {
+      placePin('end', lat, lng, label);
+    }
+  });
+}
+
+function placePin(type, lat, lng, label) {
+  if (type === 'start') {
+    if (startMarker) startMarker.setMap(null);
+    startMarker = new google.maps.Marker({
+      position: { lat: lat, lng: lng }, map: map,
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 10, fillColor: '#2ca02c', fillOpacity: 1,
+        strokeColor: '#fff', strokeWeight: 2
+      },
+      title: 'Start', zIndex: 10
+    });
+    startCoord = { lat: lat, lng: lng, label: label };
+    clickMode  = 'end';
+    document.getElementById('mode-tip').textContent = 'Click map to place End point';
+  } else {
+    if (endMarker) endMarker.setMap(null);
+    endMarker = new google.maps.Marker({
+      position: { lat: lat, lng: lng }, map: map,
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 10, fillColor: '#d62728', fillOpacity: 1,
+        strokeColor: '#fff', strokeWeight: 2
+      },
+      title: 'End', zIndex: 10
+    });
+    endCoord  = { lat: lat, lng: lng, label: label };
+    clickMode = 'start';
+    document.getElementById('mode-tip').textContent = 'Click to move Start point';
+  }
+
+  if (startCoord && endCoord) drawRoute();
+  document.getElementById('confirm-btn').style.display =
+    (startCoord && endCoord) ? 'inline-block' : 'none';
+}
+
+function drawRoute() {
+  fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+    method: 'POST',
+    headers: {
+      'Content-Type':     'application/json',
+      'X-Goog-Api-Key':   API_KEY,
+      'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline'
+    },
+    body: JSON.stringify({
+      origin:      { location: { latLng: { latitude: startCoord.lat, longitude: startCoord.lng } } },
+      destination: { location: { latLng: { latitude: endCoord.lat,   longitude: endCoord.lng   } } },
+      travelMode:  'DRIVE',
+      routingPreference: 'TRAFFIC_UNAWARE'
+    })
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (!data.routes || !data.routes[0]) return;
+    var route  = data.routes[0];
+    var distKm = (route.distanceMeters / 1000).toFixed(1);
+    var mins   = Math.round(parseInt(route.duration) / 60);
+    document.getElementById('route-info').textContent = distKm + ' km  •  ' + mins + ' min';
+
+    var pts = decodePolyline(route.polyline.encodedPolyline);
+    if (routePolyline) routePolyline.setMap(null);
+    routePolyline = new google.maps.Polyline({
+      path: pts, map: map,
+      strokeColor: '#0072BD', strokeWeight: 5, strokeOpacity: 0.8
+    });
+
+    var bounds = new google.maps.LatLngBounds();
+    pts.forEach(function(p) { bounds.extend(p); });
+    map.fitBounds(bounds, 60);
+  })
+  .catch(function() {
+    document.getElementById('route-info').textContent = 'Route preview unavailable';
+  });
+}
+
+function decodePolyline(encoded) {
+  var pts = [], idx = 0, lat = 0, lng = 0;
+  while (idx < encoded.length) {
+    var b, shift = 0, result = 0;
+    do { b = encoded.charCodeAt(idx++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+    shift = 0; result = 0;
+    do { b = encoded.charCodeAt(idx++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+    pts.push({ lat: lat / 1e5, lng: lng / 1e5 });
+  }
+  return pts;
+}
+
+function confirmRoute() {
+  if (!startCoord || !endCoord) return;
+  var data = {
+    origin:            startCoord.lat + ',' + startCoord.lng,
+    destination:       endCoord.lat   + ',' + endCoord.lng,
+    origin_label:      startCoord.label,
+    destination_label: endCoord.label
+  };
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/save_route', true);
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.send(JSON.stringify(data));
+  var btn = document.getElementById('confirm-btn');
+  btn.textContent = '✓ Confirmed!';
+  btn.classList.add('done');
+}
+</script>
+
+<script>
+(function() {
+  var s = document.createElement('script');
+  s.src = 'https://maps.googleapis.com/maps/api/js?key=YOUR_KEY_HERE&libraries=places,marker&callback=initMap&loading=async';
+  document.head.appendChild(s);
+})();
+</script>
+
+</body>
+</html>
